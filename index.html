@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>沼澤柏青哥 Jaojer</title>
 <meta name="description" content="地下賭場鎮店機台「沼澤」：每顆鋼珠 ¥4,000，獎池累積 ¥7 億。看穿機關，奪走全部。">
-<meta name="theme-color" content="#06120c">
+<meta name="theme-color" content="#0a0a10">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAB4FBMVEUIEwxJRRoUUy2KbStNWFYaJiFMZi8AAAAyNRaTdzRbGiRJWSosXDB0aDORgj1YUR1ufEEFEgwGEguLVjsiKRI8Rik2YTBUcj5kIygGEQ0HEwwcIxEvNiNaZGKJhEG1Y0bENjjo7vIJEwladkB5QTRuXzZvfD6XbECcdkCOmHaHkI+nXEPDLjDDXEQ6QRpwMC9tgEbOQDf4+vsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACkTg78AAAAoHRSTlP+////////Af///////////7DL////////Tm3/////////G/////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoEWigAAAWtJREFUeNp9k4d2gzAMRW0pMcbGrLAC2Xt2/f/HVU4bmhDTdzDjvHskJNnM87w6ZU4lYzKZt0plxJ2KssQCKZesR1wmHqtlr09EM2ZpxP5RlBBFz8HAvW6mXcOhe7VA/0+0wD3o6fSQ4BH4DTr9Wk7/EjhSTJcEOFL8Bm0ifTxq3vRUMdECIM8BhJ64qpBkA2ht70K+VMEy8oM4JMUBEdkLYAoQIaIxiKGAwnQBnrO1j+gbY+8ly3kHEIGeIR42Sm0OiDMdiGcgK6D00a/UaKQqeimhyJ4ADhAjjtT8cpmrEWIMwJ3AdfF57QN2twiLxS3CrgvIANZotur9fK7U1mAJgexWQV0w+0qpam+oE90qmM7Zh+3AzxWzXHc7KTTE5Fn5MWjx0mppJzALfT+c2am8tUBy3/a8oDEGZUkgFPcRRykbN0/znkwepy1lzbxEtpuOa0HS7bfkKZ1NL8n6Dq9MVxbwxon7UKQ1md+HMBUEvF4h2QAAAABJRU5ErkJggg==">
@@ -17,53 +17,27 @@
 </head>
 <body>
 <div id="app">
-  <header id="topbar">
-    <div id="poolBox">
-      <div id="poolLabel">累積獎池 JACKPOT</div>
-      <div id="poolAmt">¥700,000,000</div>
-      <div id="poolSub">歷來輸家留下的鋼珠，全部在這裡</div>
-    </div>
-    <button id="muteBtn" aria-label="音效開關">🔊</button>
-  </header>
-
-  <div id="stats">
-    <div class="stat"><span class="k">現金</span><span class="v" id="stCash">¥800,000</span></div>
-    <div class="stat"><span class="k">鋼珠</span><span class="v" id="stBalls">0</span></div>
-    <div class="stat"><span class="k">借款</span><span class="v debt" id="stDebt">¥0</span></div>
-    <div class="stat"><span class="k">警戒</span><span class="v" id="stSusp">0%</span></div>
-  </div>
-  <div id="suspBar"><div id="suspFill"></div></div>
-
   <main id="stage">
-    <canvas id="game" width="420" height="720"></canvas>
+    <canvas id="game" width="960" height="1800"></canvas>
+    <button id="muteBtn" aria-label="音效開關">🔊</button>
     <div id="toast"></div>
     <div id="slowmoTag">— 接近中獎洞 —</div>
-  </main>
-
-  <section id="controls">
-    <div id="powerRow">
-      <label for="power">力道</label>
-      <input type="range" id="power" min="0" max="100" value="62">
-      <span id="powerVal">62</span>
-    </div>
-    <div id="fireRow">
-      <button id="fireBtn">發射<br><small>按住連發</small></button>
-      <button id="autoBtn" class="toggle">自動連發<br><small id="autoState">關</small></button>
-      <button id="buyQuick">買 50 珠<br><small>¥200,000</small></button>
-    </div>
+    <button id="fireBtn" aria-label="按住發射">發射</button>
     <div id="tiltRow" class="hidden">
       <label for="tilt">機台傾斜</label>
       <input type="range" id="tilt" min="-100" max="100" value="0">
       <span id="tiltVal">0</span>
     </div>
-    <nav id="tabs">
-      <button data-tab="shop">買珠・借貸</button>
-      <button data-tab="strat">攻略</button>
-      <button data-tab="help">說明</button>
-      <button data-tab="reset">重開</button>
+    <nav id="deckBtns">
+      <button id="autoBtn" class="toggle">自動<br><small id="autoState">關</small></button>
+      <button id="buyQuick">買50珠<br><small>¥200,000</small></button>
+      <button data-tab="shop">買珠<br><small>借貸</small></button>
+      <button data-tab="strat">攻略<br><small>機關</small></button>
+      <button data-tab="help">說明<br><small>規矩</small></button>
+      <button data-tab="reset">重開<br><small>新局</small></button>
     </nav>
-    <div id="panel"></div>
-  </section>
+  </main>
+  <section id="panelWrap"><div id="panel"></div></section>
 </div>
 
 <div id="modal" class="hidden">
