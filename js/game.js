@@ -873,14 +873,14 @@ function drawWindmills(t){
   }
 }
 /* 三層圓盤是橫置的：斜俯視水平轉盤平台，物理座標做橢圓透視映射 */
-const PLAT = { cx: 234, cy: 578, sx: 0.67, sy: 0.247 };  // 盤面橢圓約 212x78（原 326x120 的 65%，小巧精密）
+const PLAT = { cx: 234, cy: 578, sx: 0.67, sy: 0.247 };  // 盤面橢圓約 212x78（原 326x120 的 65%，小巧精密）；層距拉開：內層高21/中層高10.5
 function platTilt(){ return (0.49 - (env ? env.tilt : 0)) * 0.085; } // 作弊傾斜；玩家雙重傾斜即時抵銷
 function smooth01(a, b, x){ const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
-function layerH(r){ return 14 * (1 - smooth01(62, 74, r)) + 7 * smooth01(62, 74, r) * (1 - smooth01(106, 118, r)); }
+function layerH(r){ return 21 * (1 - smooth01(56, 68, r)) + 10.5 * smooth01(56, 68, r) * (1 - smooth01(100, 112, r)); } // 層間距拉開：21/10.5/0
 function discMap(x, y){
   const dx = x - DISC.x, dy = y - DISC.y, r = Math.hypot(dx, dy);
   let X = PLAT.cx + dx * PLAT.sx, Y = PLAT.cy + dy * PLAT.sy - layerH(r);
-  const a = platTilt(), ox = PLAT.cx, oy = PLAT.cy - 7;
+  const a = platTilt(), ox = PLAT.cx, oy = PLAT.cy - 10.5;
   const ca = Math.cos(a), sa = Math.sin(a), rx = X - ox, ry = Y - oy;
   X = ox + rx * ca - ry * sa; Y = oy + rx * sa + ry * ca;
   const depth = Math.max(0, Math.min(1, dy / 160 * 0.5 + 0.5)); // 0=遠 1=近
@@ -915,11 +915,11 @@ function drawDisc(t){
   ellipse2(ctx, PLAT.cx, PLAT.cy + 46, 112, 14, 'rgba(0,0,0,0.5)');
 
   ctx.save();
-  ctx.translate(PLAT.cx, PLAT.cy - 7); ctx.rotate(platTilt()); ctx.translate(-PLAT.cx, -(PLAT.cy - 7));
+  ctx.translate(PLAT.cx, PLAT.cy - 10.5); ctx.rotate(platTilt()); ctx.translate(-PLAT.cx, -(PLAT.cy - 10.5));
   const layers = [
-    { r: 158, h: 0,  thick: 7, c1: '#0a4a2a', c2: '#22a35c', om: 0.55, ring: 120, li: 0 },
-    { r: 112, h: 7,  thick: 7, c1: '#7a520e', c2: '#e8b84a', om: -0.75, ring: 76, li: 1 },
-    { r: 68,  h: 14, thick: 6, c1: '#5e0f1c', c2: '#c12742', om: 1.0, ring: 30, li: 2 },
+    { r: 158, h: 0,    thick: 8, c1: '#0a4a2a', c2: '#22a35c', om: 0.55, ring: 120, li: 0 },
+    { r: 106, h: 10.5, thick: 8, c1: '#7a520e', c2: '#e8b84a', om: -0.75, ring: 76, li: 1 },
+    { r: 62,  h: 21,   thick: 7, c1: '#5e0f1c', c2: '#c12742', om: 1.0, ring: 30, li: 2 },
   ];
   for (const L of layers){
     const cy = PLAT.cy - L.h, Rx = L.r * PLAT.sx, Ry = L.r * PLAT.sy;
@@ -979,7 +979,7 @@ function drawDisc(t){
   const cyc = env.time % 2.8;
   const sweeping = cyc < 0.4 && !S.flipperJam;
   if (sweeping || S.flipperSeen){
-    const hubX = PLAT.cx, hubY = PLAT.cy - 14;
+    const hubX = PLAT.cx, hubY = PLAT.cy - 21;
     ctx.save(); ctx.globalAlpha = sweeping ? 0.97 : 0.4;
     for (const off of [0, Math.PI]){
       const a = env.time * 0.9 + off + (sweeping ? cyc * 2.4 : 0);
@@ -1015,7 +1015,7 @@ function drawDisc(t){
     ctx.restore();
   }
   // 中央紅色中獎洞（盤面中心，橢圓寶石洞）
-  const cyC = PLAT.cy - 14, pulse = 1 + Math.sin(t * 5) * 0.08;
+  const cyC = PLAT.cy - 21, pulse = 1 + Math.sin(t * 5) * 0.08;
   ctx.save(); ctx.shadowColor = '#ff2040'; ctx.shadowBlur = 24;
   ellipse2(ctx, PLAT.cx, cyC, 13.5 * pulse, 7.2 * pulse, '#7d1420');
   ctx.restore();
