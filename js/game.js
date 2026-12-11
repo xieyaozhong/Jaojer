@@ -143,7 +143,7 @@ function stepBall(b, env, dt){
       b.state = 'disc'; b.passed = true; b.discAge = 0; b.layer = 0;
       env.events.push({ type: 'pass', x: b.x, y: b.y });
     } else if (b.y > 400 && (b.x < 36 || b.x > 348)){
-      b.state = 'drain';
+      b.state = 'drain'; b.fromDisc = false; b.drainAge = 0;
     } else if (b.y > 690){
       b.state = 'dead';
     }
@@ -151,6 +151,7 @@ function stepBall(b, env, dt){
   }
 
   if (b.state === 'drain'){
+    b.drainAge = (b.drainAge || 0) + dt;
     b.vy += GRAV * dt; b.x += b.vx * dt; b.y += b.vy * dt;
     if (b.y > 692) b.state = 'dead';
     return;
@@ -225,7 +226,7 @@ function stepBall(b, env, dt){
           b.vx = -Math.sin(ang) * o2 * hole.dropTo * 0.7;
           b.vy = Math.cos(ang) * o2 * hole.dropTo * 0.7;
           b.layer = li + 1; b.holeCd = 1.4;
-          env.events.push({ type: 'hole', layer: li + 1, x: b.x, y: b.y });
+          env.events.push({ type: 'hole', layer: li + 1, x: b.x, y: b.y, hx, hy, ball: b });
           return;
         }
       }
@@ -233,13 +234,13 @@ function stepBall(b, env, dt){
     // 中央紅色中獎洞
     if (r < 15){
       const sp = Math.hypot(b.vx, b.vy);
-      if (sp < 31){ b.state = 'win'; env.events.push({ type: 'win', x: b.x, y: b.y }); return; }
+      if (sp < 31){ b.state = 'win'; env.events.push({ type: 'win', x: b.x, y: b.y, ball: b }); return; }
       b.x = DISC.x + nux * 15; b.y = DISC.y + nuy * 15;
       const vn = b.vx * nux + b.vy * nuy;
       if (vn < 0){ b.vx -= 1.6 * vn * nux; b.vy -= 1.6 * vn * nuy; }
     }
     if (r > 166 || b.discAge > 12){
-      b.state = 'drain'; b.vx = nux * 60; b.vy = Math.abs(nuy) * 40;
+      b.state = 'drain'; b.fromDisc = true; b.drainAge = 0; b.vx = nux * 60; b.vy = Math.abs(nuy) * 40;
       env.events.push({ type: 'discOut', x: b.x, y: b.y });
     }
   }
@@ -292,7 +293,7 @@ function load(){
 load();
 
 let env = createEnv({ widened: S.widened, tilt: 0, flipperJam: S.flipperJam });
-let balls = [], sparks = [], flood = [];
+let balls = [], sparks = [], flood = [], sinkAnims = [];
 let power = 62, tiltVal = 0, autoFire = false, firing = false, fireCd = 0;
 let timeScale = 1, shake = 0, winAnim = 0, lastTs = 0, interestAcc = 0, suspAcc = 0;
 let gauge = null; // 撐釘小遊戲
@@ -726,8 +727,8 @@ function buildStatic(){
   const railX = px(366), railW = 36 * PS;
   const rg = c.createLinearGradient(railX, 0, railX + railW, 0);
   rg.addColorStop(0, '#5a6068'); rg.addColorStop(0.3, '#e8edf2'); rg.addColorStop(0.55, '#7c848e'); rg.addColorStop(1, '#3c4148');
-  rr(c, railX, py(78), railW, 590 * PS, 12); c.fillStyle = rg; c.fill();
-  rr(c, railX + 6, py(86), railW - 12, 574 * PS, 9); c.fillStyle = '#101318'; c.fill();
+  rr(c, railX, py(78), railW, 516 * PS, 12); c.fillStyle = rg; c.fill();
+  rr(c, railX + 6, py(86), railW - 12, 500 * PS, 9); c.fillStyle = '#101318'; c.fill();
   c.save(); c.translate(railX + railW / 2 + 1, py(420)); c.rotate(Math.PI / 2);
   c.font = '700 10px "Noto Sans TC",sans-serif'; c.fillStyle = 'rgba(200,215,230,0.65)';
   c.textAlign = 'center'; c.fillText('發 射 軌 道', 0, 0); c.restore();
@@ -871,88 +872,169 @@ function drawWindmills(t){
     circle2(ctx, x - 2, y - 2, 2, '#ff8fb0');
   }
 }
+/* 三層圓盤是橫置的：斜俯視水平轉盤平台，物理座標做橢圓透視映射 */
+const PLAT = { cx: 232, cy: 556, sx: 1.03, sy: 0.38 };  // 盤面橢圓 326x120（約 2.7:1）
+function platTilt(){ return (0.49 - (env ? env.tilt : 0)) * 0.085; } // 作弊傾斜；玩家雙重傾斜即時抵銷
+function smooth01(a, b, x){ const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+function layerH(r){ return 22 * (1 - smooth01(62, 74, r)) + 11 * smooth01(62, 74, r) * (1 - smooth01(106, 118, r)); }
+function discMap(x, y){
+  const dx = x - DISC.x, dy = y - DISC.y, r = Math.hypot(dx, dy);
+  let X = PLAT.cx + dx * PLAT.sx, Y = PLAT.cy + dy * PLAT.sy - layerH(r);
+  const a = platTilt(), ox = PLAT.cx, oy = PLAT.cy - 11;
+  const ca = Math.cos(a), sa = Math.sin(a), rx = X - ox, ry = Y - oy;
+  X = ox + rx * ca - ry * sa; Y = oy + rx * sa + ry * ca;
+  const depth = Math.max(0, Math.min(1, dy / 160 * 0.5 + 0.5)); // 0=遠 1=近
+  return { x: X, y: Y, r, depth, scale: 0.8 + depth * 0.34 };
+}
+function ellipse2(c, x, y, rx, ry, fill){
+  c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 6.2832); c.fillStyle = fill; c.fill();
+}
+function drawChute(){
+  // 中央入口到盤面後緣的透明導槽，珠子由此落到橫置盤面
+  const g = ctx.createLinearGradient(196, 408, 268, 505);
+  g.addColorStop(0, 'rgba(170,225,255,0.30)'); g.addColorStop(1, 'rgba(170,225,255,0.10)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(214, 406); ctx.lineTo(266, 406); ctx.lineTo(270, 504); ctx.lineTo(194, 504); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(225,242,255,0.95)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(214, 406); ctx.lineTo(194, 504); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(266, 406); ctx.lineTo(270, 504); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,215,120,0.5)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(232, 412); ctx.lineTo(228, 498); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(250, 412); ctx.lineTo(252, 498); ctx.stroke();
+}
 function drawDisc(t){
-  const x = px(DISC.x), y = py(DISC.y);
-  circle2(ctx, x, y + 7, DISC.rOut * PS + 6, 'rgba(0,0,0,0.55)');
-  // 鍍鉻外圈
-  const chrome = ctx.createLinearGradient(x - 130, y - 130, x + 130, y + 130);
-  chrome.addColorStop(0, '#f2f5f8'); chrome.addColorStop(0.3, '#7c848e'); chrome.addColorStop(0.55, '#e8edf2');
-  chrome.addColorStop(0.8, '#565e68'); chrome.addColorStop(1, '#c8d2dc');
-  circle2(ctx, x, y, DISC.rOut * PS + 5, chrome);
+  drawChute();
+  // 平台基座（盤面下方支柱，接到珠倉）
+  const ped = ctx.createLinearGradient(0, 596, 0, 668);
+  ped.addColorStop(0, '#23232c'); ped.addColorStop(0.25, '#0c0c12'); ped.addColorStop(1, '#000');
+  ctx.fillStyle = ped;
+  ctx.beginPath(); ctx.moveTo(138, 600); ctx.lineTo(326, 600); ctx.lineTo(344, 668); ctx.lineTo(120, 668); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,215,120,0.35)'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,80,200,0.5)'; ctx.fillRect(150, 640, 164, 3);
+  // 平台在盤面上的投影
+  ellipse2(ctx, PLAT.cx, PLAT.cy + 66, 168, 20, 'rgba(0,0,0,0.5)');
+
+  ctx.save();
+  ctx.translate(PLAT.cx, PLAT.cy - 11); ctx.rotate(platTilt()); ctx.translate(-PLAT.cx, -(PLAT.cy - 11));
   const layers = [
-    [158, '#0d5c34', '#22a35c', 0.55], [112, '#8a5f14', '#e8b84a', -0.75], [68, '#6e1220', '#c12742', 1.0],
+    { r: 158, h: 0,  thick: 11, c1: '#0a4a2a', c2: '#22a35c', om: 0.55, ring: 120, li: 0 },
+    { r: 112, h: 11, thick: 10, c1: '#7a520e', c2: '#e8b84a', om: -0.75, ring: 76, li: 1 },
+    { r: 68,  h: 22, thick: 9, c1: '#5e0f1c', c2: '#c12742', om: 1.0, ring: 30, li: 2 },
   ];
-  for (const [r0, c1, c2, om] of layers){
-    const r = r0 * PS;
-    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
-    g.addColorStop(0, c2); g.addColorStop(0.75, c1); g.addColorStop(1, c1);
-    circle2(ctx, x, y, r, g);
-    // 旋轉拉絲紋
-    ctx.save(); ctx.globalAlpha = 0.20; ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+  for (const L of layers){
+    const cy = PLAT.cy - L.h, Rx = L.r * PLAT.sx, Ry = L.r * PLAT.sy;
+    // 盤面厚度側邊（前緣可見的立面）
+    const side = ctx.createLinearGradient(0, cy, 0, cy + Ry + L.thick);
+    side.addColorStop(0, L.c2); side.addColorStop(0.35, L.c1); side.addColorStop(1, '#0a0a0e');
+    ellipse2(ctx, PLAT.cx, cy + L.thick, Rx, Ry, side);
+    ctx.beginPath(); ctx.ellipse(PLAT.cx, cy + L.thick, Rx, Ry, 0, Math.PI * 0.08, Math.PI * 0.92);
+    ctx.strokeStyle = 'rgba(255,215,120,0.55)'; ctx.lineWidth = 2; ctx.stroke();
+    // 盤面（水平面，斜俯視橢圓）
+    const g = ctx.createRadialGradient(PLAT.cx - Rx * 0.3, cy - Ry * 0.7, Rx * 0.12, PLAT.cx, cy, Rx);
+    g.addColorStop(0, L.c2); g.addColorStop(0.72, L.c1); g.addColorStop(1, L.c1);
+    ellipse2(ctx, PLAT.cx, cy, Rx, Ry, g);
+    // 旋轉拉絲弧（沿橢圓軌跡，近處快遠處慢的透視感）
+    ctx.save(); ctx.globalAlpha = 0.20; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
     for (let k = 0; k < 8; k++){
-      const a = t * om + k * Math.PI / 4;
+      const a = t * L.om + k * Math.PI / 4;
+      ctx.beginPath(); ctx.ellipse(PLAT.cx, cy, Rx * 0.88, Ry * 0.88, 0, a, a + 0.55); ctx.stroke();
+    }
+    ctx.restore();
+    // 徑向刻度
+    ctx.save(); ctx.globalAlpha = 0.28; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4;
+    for (let k = 0; k < 12; k++){
+      const a = t * L.om + k * Math.PI / 6;
       ctx.beginPath();
-      ctx.moveTo(x + Math.cos(a) * r * 0.78, y + Math.sin(a) * r * 0.78);
-      ctx.lineTo(x + Math.cos(a) * r * 0.97, y + Math.sin(a) * r * 0.97);
+      ctx.moveTo(PLAT.cx + Math.cos(a) * Rx * 0.8, cy + Math.sin(a) * Ry * 0.8);
+      ctx.lineTo(PLAT.cx + Math.cos(a) * Rx * 0.97, cy + Math.sin(a) * Ry * 0.97);
       ctx.stroke();
     }
     ctx.restore();
-    // 斜面高光/陰影
-    ctx.beginPath(); ctx.arc(x, y, r - 1.5, Math.PI * 0.95, Math.PI * 1.65);
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 2.6; ctx.stroke();
-    ctx.beginPath(); ctx.arc(x, y, r - 1.5, Math.PI * 0.05, Math.PI * 0.6);
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2.6; ctx.stroke();
-    ring2(ctx, x, y, r, 'rgba(255,215,120,0.65)', 1.6);
-  }
-  // 洞口（凹陷）
-  for (let li = 0; li < 3; li++){
-    const hole = HOLES[li];
+    // 後緣陰影 / 前緣高光（水平面的光影）
+    ctx.beginPath(); ctx.ellipse(PLAT.cx, cy, Rx - 1, Ry - 1, 0, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(PLAT.cx, cy, Rx - 1, Ry - 1, 0, Math.PI * 0.12, Math.PI * 0.88);
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2.6; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(PLAT.cx, cy, Rx, Ry, 0, 0, 6.2832);
+    ctx.strokeStyle = 'rgba(255,215,120,0.7)'; ctx.lineWidth = 1.8; ctx.stroke();
+    // 本層洞口（橢圓洞，大小隨深度）
+    const hole = HOLES[L.li];
     for (let k = 0; k < hole.count; k++){
       const a = hole.phase + env.time * hole.omega + k * 2 * Math.PI / hole.count;
-      const hx = x + Math.cos(a) * hole.ring * PS, hy = y + Math.sin(a) * hole.ring * PS;
-      circle2(ctx, hx, hy, 9.5, '#05070a');
-      const hg = ctx.createRadialGradient(hx, hy - 3, 1, hx, hy, 9.5);
-      hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, 'rgba(120,170,220,0.35)');
-      circle2(ctx, hx, hy, 9.5, hg);
-      ctx.beginPath(); ctx.arc(hx, hy, 9.5, Math.PI * 0.15, Math.PI * 0.85);
+      const hx = PLAT.cx + Math.cos(a) * hole.ring * PLAT.sx;
+      const hy = cy + Math.sin(a) * hole.ring * PLAT.sy;
+      const ds = 0.78 + (Math.sin(a) * 0.5 + 0.5) * 0.4;
+      const hrx = 10.5 * ds, hry = hrx * 0.44;
+      ellipse2(ctx, hx, hy, hrx, hry, '#04060a');
+      const hg = ctx.createLinearGradient(hx, hy - hry, hx, hy + hry);
+      hg.addColorStop(0, 'rgba(0,0,0,0.85)'); hg.addColorStop(0.55, 'rgba(0,0,0,0)'); hg.addColorStop(1, 'rgba(140,190,235,0.4)');
+      ellipse2(ctx, hx, hy, hrx, hry, hg);
+      ctx.beginPath(); ctx.ellipse(hx, hy, hrx, hry, 0, Math.PI * 0.1, Math.PI * 0.9);
       ctx.strokeStyle = 'rgba(255,233,163,0.95)'; ctx.lineWidth = 2.2; ctx.stroke();
-      ctx.beginPath(); ctx.arc(hx, hy, 9.5, Math.PI * 1.1, Math.PI * 1.9);
-      ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(hx, hy, hrx, hry, 0, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 2; ctx.stroke();
     }
   }
-  // 隱藏撥片
+  // 隱藏撥片：盤面上方橫掃的撥桿（中央軸柱＋雙臂）
   const cyc = env.time % 2.8;
   const sweeping = cyc < 0.4 && !S.flipperJam;
   if (sweeping || S.flipperSeen){
-    ctx.save(); ctx.globalAlpha = sweeping ? 0.95 : 0.32;
+    const hubX = PLAT.cx, hubY = PLAT.cy - 22;
+    ctx.save(); ctx.globalAlpha = sweeping ? 0.97 : 0.4;
     for (const off of [0, Math.PI]){
-      const a = env.time * 0.9 + off + (sweeping ? cyc * 2.2 : 0);
-      const fx = x + Math.cos(a) * 52 * PS, fy = y + Math.sin(a) * 52 * PS;
-      ctx.save(); ctx.translate(fx, fy); ctx.rotate(a + Math.PI / 2);
-      const fg2 = ctx.createLinearGradient(-14, 0, 14, 0);
-      fg2.addColorStop(0, '#7d1420'); fg2.addColorStop(0.5, '#ff4d5e'); fg2.addColorStop(1, '#7d1420');
+      const a = env.time * 0.9 + off + (sweeping ? cyc * 2.4 : 0);
+      const fx = PLAT.cx + Math.cos(a) * 52 * PLAT.sx;
+      const fy = hubY + Math.sin(a) * 52 * PLAT.sy;
+      const ds = 0.78 + (Math.sin(a) * 0.5 + 0.5) * 0.4;
+      // 盤面上的影子
+      ellipse2(ctx, fx, fy + 11, 17 * ds, 4.4 * ds, 'rgba(0,0,0,0.42)');
+      // 橫臂（由中央軸柱伸出，懸在盤面上方）
+      ctx.strokeStyle = '#14161c'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(hubX, hubY - 17); ctx.lineTo(fx, fy - 8); ctx.stroke();
+      ctx.strokeStyle = 'rgba(235,242,250,0.95)'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(hubX, hubY - 18.4); ctx.lineTo(fx, fy - 9.4); ctx.stroke();
+      // 撥片本體（橫置小板，沿切線方向）
+      ctx.save(); ctx.translate(fx, fy - 6);
+      ctx.rotate(Math.atan2(Math.cos(a) * PLAT.sy, -Math.sin(a) * PLAT.sx));
+      const fg2 = ctx.createLinearGradient(0, -5, 0, 5);
+      fg2.addColorStop(0, '#ff7a88'); fg2.addColorStop(0.5, '#e63946'); fg2.addColorStop(1, '#7d1420');
       ctx.fillStyle = fg2;
-      ctx.beginPath(); ctx.roundRect(-15, -4, 30, 8, 4); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(-16 * ds, -4.6, 32 * ds, 9.2, 4); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,220,225,0.8)'; ctx.lineWidth = 1.2; ctx.stroke();
       ctx.restore();
+    }
+    // 中央軸柱
+    const post = ctx.createLinearGradient(hubX - 6, 0, hubX + 6, 0);
+    post.addColorStop(0, '#565e68'); post.addColorStop(0.4, '#f2f5f8'); post.addColorStop(1, '#3c4148');
+    ctx.fillStyle = post; ctx.fillRect(hubX - 5, hubY - 20, 10, 20);
+    circle2(ctx, hubX, hubY - 20, 8, '#2c3036'); ring2(ctx, hubX, hubY - 20, 8, '#ffd76a', 2);
+    if (S.flipperJam){
+      ctx.fillStyle = '#ffd76a'; ctx.font = '900 9px "Noto Sans TC",sans-serif';
+      ctx.textAlign = 'center'; ctx.fillText('卡', hubX, hubY - 30);
     }
     ctx.restore();
   }
-  // 中央紅色中獎洞（寶石發光）
-  const pulse = 1 + Math.sin(t * 5) * 0.09;
-  ctx.save(); ctx.shadowColor = '#ff2040'; ctx.shadowBlur = 22;
-  circle2(ctx, x, y, 15 * PS * pulse + 3, '#7d1420');
+  // 中央紅色中獎洞（盤面中心，橢圓寶石洞）
+  const cyC = PLAT.cy - 22, pulse = 1 + Math.sin(t * 5) * 0.08;
+  ctx.save(); ctx.shadowColor = '#ff2040'; ctx.shadowBlur = 24;
+  ellipse2(ctx, PLAT.cx, cyC, 18 * pulse, 9.5 * pulse, '#7d1420');
   ctx.restore();
-  const jewel = ctx.createRadialGradient(x - 4, y - 5, 1, x, y, 13);
-  jewel.addColorStop(0, '#ffb3ba'); jewel.addColorStop(0.45, '#e63946'); jewel.addColorStop(1, '#6e0d18');
-  circle2(ctx, x, y, 12.5 * pulse, jewel);
-  ring2(ctx, x, y, 15 * PS * pulse + 3, '#ffd76a', 2.4);
-  ctx.fillStyle = '#fff2c8'; ctx.font = '900 11px "Noto Sans TC",sans-serif';
+  const jewel = ctx.createRadialGradient(PLAT.cx - 5, cyC - 3, 1, PLAT.cx, cyC, 17);
+  jewel.addColorStop(0, '#ffb3ba'); jewel.addColorStop(0.45, '#e63946'); jewel.addColorStop(1, '#5e0a14');
+  ellipse2(ctx, PLAT.cx, cyC, 15.5 * pulse, 8 * pulse, jewel);
+  ctx.beginPath(); ctx.ellipse(PLAT.cx, cyC, 18 * pulse, 9.5 * pulse, 0, 0, 6.2832);
+  ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2.4; ctx.stroke();
+  ctx.fillStyle = '#fff2c8'; ctx.font = '900 10px "Noto Sans TC",sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('獎', x, y + 0.5);
+  ctx.fillText('獎', PLAT.cx, cyC + 0.5);
+  ctx.restore();
+  drawReservoir();
+}
+function drawReservoir(){
   // 珠倉刻度（每格一億）
   const ry = py(672), rh = 36 * PS;
   rr(ctx, px(18), ry, 342 * PS, rh, 5);
-  ctx.fillStyle = 'rgba(5,8,14,0.82)'; ctx.fill();
+  ctx.fillStyle = 'rgba(5,8,14,0.85)'; ctx.fill();
   ctx.strokeStyle = 'rgba(255,215,120,0.6)'; ctx.lineWidth = 1.4; ctx.stroke();
   const cells = Math.min(10, S.pool / 100000000);
   for (let i = 0; i < 10; i++){
@@ -962,6 +1044,43 @@ function drawDisc(t){
     if (i < Math.floor(cells)) for (let j = 0; j < 6; j++) circle2(ctx, bx + 4 + (j % 3) * 7.5, ry + 7.5 + Math.floor(j / 3) * 6, 2.4, '#eef4fa');
     ctx.fillStyle = 'rgba(220,232,245,0.85)'; ctx.font = '7.5px "Noto Sans TC",sans-serif'; ctx.textAlign = 'center';
     ctx.fillText((i + 1) + '億', bx + bw / 2, ry + rh - 4.5);
+  }
+}
+function drawDiscBalls(){
+  // 進洞沉入動畫
+  sinkAnims = sinkAnims.filter(sa => env.time - sa.t0 < 0.42);
+  for (const sa of sinkAnims){
+    const k = (env.time - sa.t0) / 0.42, m = discMap(sa.x, sa.y);
+    const r = 5.8 * m.scale;
+    ellipse2(ctx, m.x, m.y, r * 1.5 * (1 - k * 0.4), r * 0.62 * (1 - k * 0.4), sa.win ? 'rgba(255,60,80,0.55)' : 'rgba(0,0,0,0.55)');
+    ctx.save(); ctx.globalAlpha = 1 - k;
+    drawBallAt(m.x, m.y - r * 0.72 + k * r * 1.15, r * (1 - k * 0.35));
+    ctx.restore();
+  }
+  // 盤面上的珠：依深度排序（遠先近後），大小/影子隨深度
+  const onDisc = balls.filter(b => b.state === 'disc' || (b.state === 'drain' && b.fromDisc));
+  onDisc.sort((a, b) => discMap(a.x, a.y).y - discMap(b.x, b.y).y);
+  for (const b of onDisc){
+    const m = discMap(b.x, b.y);
+    let r = 5.8 * m.scale, alpha = 1, lift = 0;
+    if (b.state === 'disc'){
+      // 從釘林落到盤面：落下＋彈跳
+      if (b.discAge < 0.5){ const k = b.discAge / 0.5; lift = 88 * (1 - k) * (1 - k); }
+      else if (b.discAge < 1.5) lift = 9 * Math.exp(-(b.discAge - 0.5) * 5) * Math.abs(Math.sin((b.discAge - 0.5) * 16));
+      // 通過洞口後在下一層浮現
+      if (b.holeAt != null){
+        const k = Math.min(1, (env.time - b.holeAt) / 0.3);
+        r *= 0.45 + 0.55 * k; alpha = 0.25 + 0.75 * k; lift -= (1 - k) * 7;
+      }
+    } else {
+      // 從盤面邊緣掉下去
+      lift = -Math.min(88, (b.drainAge || 0) * (b.drainAge || 0) * 300);
+      alpha = Math.max(0, 1 - Math.max(0, (b.drainAge || 0) - 0.45) * 2.4);
+    }
+    ellipse2(ctx, m.x, m.y + r * 0.32, r * 1.08, r * 0.4, `rgba(0,0,0,${0.42 * alpha})`);
+    ctx.save(); ctx.globalAlpha = alpha;
+    drawBallAt(m.x, m.y - r * 0.72 - lift, r);
+    ctx.restore();
   }
 }
 function drawBallAt(x, y, r){
@@ -1030,10 +1149,12 @@ function draw(t){
   // 窗內動態層
   ctx.save(); windowPath(ctx); ctx.clip();
   drawWindmills(t);
+  for (const b of balls) if (b.state === 'rail') drawBallAt(px(b.x), py(b.y), b.r * PS + 0.8);
   drawDisc(t);
   for (const sp of sparks){ ctx.globalAlpha = Math.max(0, sp.life * 3); circle2(ctx, px(sp.x), py(sp.y), 1.7, '#ffe9a3'); }
   ctx.globalAlpha = 1;
-  for (const b of balls) drawBallAt(px(b.x), py(b.y), b.r * PS + 0.8);
+  for (const b of balls) if (b.state !== 'disc' && b.state !== 'rail' && !(b.state === 'drain' && b.fromDisc)) drawBallAt(px(b.x), py(b.y), b.r * PS + 0.8);
+  drawDiscBalls();
   ctx.restore();
   // 玻璃反光
   ctx.save(); windowPath(ctx); ctx.clip();
@@ -1050,7 +1171,7 @@ function draw(t){
   for (const f of flood) drawBallAt(f.x, f.y, f.r);
   ctx.restore();
   if (timeScale < 0.9){
-    const v = ctx.createRadialGradient(240, 528, 100, 240, 528, 460);
+    const v = ctx.createRadialGradient(232, 545, 100, 232, 545, 460);
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(24,0,10,0.55)');
     ctx.fillStyle = v; ctx.fillRect(0, 0, CW, CH);
   }
@@ -1125,10 +1246,10 @@ function frame(ts){
     for (const e of env.events){
       if (e.type === 'pin'){ sfx.pin(e.v); if (sparks.length < 90) sparks.push({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 90, vy: -Math.random() * 70, life: 0.3 }); }
       else if (e.type === 'pass'){ S.passed++; sfx.pass(); toast('進圓盤了！'); vibrate(50); checkMilestones(); save(); }
-      else if (e.type === 'hole'){ sfx.hole(e.layer); toast(e.layer === 1 ? '通過第一層！' : e.layer === 2 ? '通過第二層！' : '進入最內層！'); vibrate(70); }
+      else if (e.type === 'hole'){ sfx.hole(e.layer); if (e.ball) e.ball.holeAt = env.time; sinkAnims.push({ x: e.hx, y: e.hy, t0: env.time }); toast(e.layer === 1 ? '通過第一層！' : e.layer === 2 ? '通過第二層！' : '進入最內層！'); vibrate(70); }
       else if (e.type === 'bridge'){ toast('珠子從洞口邊滑過去了……'); }
       else if (e.type === 'flipper'){ sfx.flipper(); toast('撥片把珠子彈開了！'); shake = Math.max(shake, 4); }
-      else if (e.type === 'win'){ onWin(); }
+      else if (e.type === 'win'){ sinkAnims.push({ x: DISC.x, y: DISC.y, t0: env.time, win: true }); onWin(); }
     }
   }
   // 結算離場的珠
