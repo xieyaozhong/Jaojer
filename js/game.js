@@ -116,9 +116,27 @@ function stepBall(b, env, dt){
   }
 
   if (b.state === 'forest'){
-    // 防卡死：低速停滯在釘/斜面上時給微小擾動（真實機台的震動）
-    if (Math.hypot(b.vx, b.vy) < 26){ b.stall = (b.stall || 0) + dt; if (b.stall > 0.35){ b.vx += (rng() - 0.5) * 130; b.vy += 30; b.stall = 0; } }
-    else b.stall = 0;
+    // 防卡死：以位移監測靜止平衡（釘子凹口/風車/導軌交界）。
+    // 只看瞬時速度不可靠——重力與碰撞修正會讓卡住的珠速度抖動超過閾值。
+    if (!b.anchor) b.anchor = { x: b.x, y: b.y, t: env.time };
+    if (env.time - b.anchor.t > 1.2){
+      const moved = Math.hypot(b.x - b.anchor.x, b.y - b.anchor.y);
+      if (moved < 7){
+        b.stuckCount = (b.stuckCount || 0) + 1;
+        if (b.stuckCount >= 4){
+          // 多次輕推仍脫困不了：回收結算（計入獎池，不無聲消失）
+          b.state = 'drain'; b.fromDisc = false; b.drainAge = 0; b.vx = 0; b.vy = 60;
+          env.events.push({ type: 'recycle', x: b.x, y: b.y });
+          return;
+        }
+        // 輕推脫困：朝外側下方（不給進中央入口的便宜），並短暫穿過釘子避免再被凹口架住
+        b.vx = (b.x < DISC.x ? -1 : 1) * (110 + b.stuckCount * 45);
+        b.vy = 190;
+        b.ghost = 0.32;
+        env.events.push({ type: 'unstick', x: b.x, y: b.y });
+      } else b.stuckCount = 0;
+      b.anchor = { x: b.x, y: b.y, t: env.time };
+    }
     b.vy += GRAV * dt;
     b.vx += -env.tilt * 46 * dt;           // 傾斜機台也影響釘林
     b.vx *= (1 - 0.06 * dt); b.vy *= (1 - 0.02 * dt);
@@ -126,24 +144,30 @@ function stepBall(b, env, dt){
     if (b.x < 24 + b.r){ b.x = 24 + b.r; b.vx = Math.abs(b.vx) * 0.5; }
     if (b.x > 360 - b.r && b.y > 120){ b.x = 360 - b.r; b.vx = -Math.abs(b.vx) * 0.5; }
     if (b.y < 66 + b.r){ b.y = 66 + b.r; b.vy = Math.abs(b.vy) * 0.4; }
+    if (b.ghost > 0) b.ghost -= dt;
+    else {
     for (const p of env.pins){
       if (Math.abs(p.y - b.y) > 16 || Math.abs(p.x - b.x) > 16) continue;
       collideCircle(b, p.x, p.y, p.r, 0.42, rng, env);
     }
     for (const wm of WINDMILLS){
-      collideCircle(b, wm.x, wm.y, 7, 0.5, rng, env);
+      // 風車只以軸心導流、葉片掃過時給切向推力；葉片本體不做碰撞，避免珠被夾在葉片與釘子間
+      collideCircle(b, wm.x, wm.y, 9, 0.5, rng, env);
       for (let k = 0; k < 4; k++){
         const a = env.time * 1.6 + k * Math.PI / 2 + (wm.x > 200 ? 0.8 : 0);
-        collideCircle(b, wm.x + Math.cos(a) * 24, wm.y + Math.sin(a) * 24, 4.5, 0.55, rng, env);
+        const tx = wm.x + Math.cos(a) * 24, ty = wm.y + Math.sin(a) * 24;
+        if (Math.hypot(b.x - tx, b.y - ty) < 13){ b.vx += -Math.sin(a) * 34 * dt * 10; b.vy += (Math.cos(a) * 34 + 30) * dt * 10; }
       }
     }
     for (const s of SLOPES) collideSegment(b, s, 0.25);
+    } // ghost 期間跳過釘/風車/斜面碰撞
     const dx = b.x - DISC.x, dy = b.y - DISC.y;
     if (b.y > 344 && Math.abs(b.x - DISC.x) < 30 && dx * dx + dy * dy < 162 * 162){
       b.state = 'disc'; b.passed = true; b.discAge = 0; b.layer = 0;
       env.events.push({ type: 'pass', x: b.x, y: b.y });
-    } else if (b.y > 400 && (b.x < 36 || b.x > 348)){
-      b.state = 'drain'; b.fromDisc = false; b.drainAge = 0;
+    } else if (b.y > 352 && (b.x < 46 || b.x > 338)){
+      // 斜面外端排水口：珠滾向兩側即落入回收（舊版卡在斜面與牆的角落）
+      b.state = 'drain'; b.fromDisc = false; b.drainAge = 0; b.vx *= 0.3;
     } else if (b.y > 690){
       b.state = 'dead';
     }
